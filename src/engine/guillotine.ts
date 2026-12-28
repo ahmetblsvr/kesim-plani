@@ -2829,9 +2829,15 @@ function generateMaterialCandidatePool(
 
   const allCandidates: EvaluatedMaterialCandidate[] = [];
   const seenSigs = new Set<string>();
-  let bestMinFire: EvaluatedMaterialCandidate | null = null;
-  let bestYatarDaire: EvaluatedMaterialCandidate | null = null;
-  let bestOpenSheetsForLS: OpenSheet[] | null = null;
+  const state: {
+    bestMinFire: EvaluatedMaterialCandidate | null;
+    bestYatarDaire: EvaluatedMaterialCandidate | null;
+    bestOpenSheetsForLS: OpenSheet[] | null;
+  } = {
+    bestMinFire: null,
+    bestYatarDaire: null,
+    bestOpenSheetsForLS: null,
+  };
 
   const register = (openSheets: OpenSheet[] | null, name: string, isPureStrip = false) => {
     if (!openSheets || openSheets.length === 0) return;
@@ -2848,12 +2854,12 @@ function generateMaterialCandidatePool(
       seenSigs.add(ev.signature);
       allCandidates.push(ev);
     }
-    if (!bestMinFire || isBetterMinFire(ev, bestMinFire)) {
-      bestMinFire = ev;
-      bestOpenSheetsForLS = openSheets;
+    if (!state.bestMinFire || isBetterMinFire(ev, state.bestMinFire)) {
+      state.bestMinFire = ev;
+      state.bestOpenSheetsForLS = openSheets;
     }
-    if (!bestYatarDaire || isBetterYatarDaire(ev, bestYatarDaire)) {
-      bestYatarDaire = ev;
+    if (!state.bestYatarDaire || isBetterYatarDaire(ev, state.bestYatarDaire)) {
+      state.bestYatarDaire = ev;
     }
   };
 
@@ -3028,12 +3034,12 @@ function generateMaterialCandidatePool(
   const theoreticalMinSheets = Math.max(1, Math.ceil(totalPieceArea / usableSheetArea));
   const pieceById = new Map(placeablePieces.map((p) => [p.instanceId, p]));
 
-  if (placeablePieces.length >= 3 && bestOpenSheetsForLS) {
+  if (placeablePieces.length >= 3 && state.bestOpenSheetsForLS) {
     const lsStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const rng = createSeededRng(42 + placeablePieces.length * 131);
     const lsHeuristics: PlacementHeuristic[] = ['BSSF', 'BAF', 'BL_HORIZONTAL', 'BL_VERTICAL'];
     const maxIters =
-      bestMinFire && bestMinFire.fullSheetCount > theoreticalMinSheets ? 90 : 30;
+      state.bestMinFire && state.bestMinFire.fullSheetCount > theoreticalMinSheets ? 90 : 30;
 
     let currentOrder = sortPieces(placeablePieces, 'AREA_DESC');
 
@@ -3043,11 +3049,11 @@ function generateMaterialCandidatePool(
 
       let candidateOrder: ExpandedPiece[];
 
-      if (iter % 3 === 0 && bestOpenSheetsForLS && bestOpenSheetsForLS.length > 1) {
+      if (iter % 3 === 0 && state.bestOpenSheetsForLS && state.bestOpenSheetsForLS.length > 1) {
         // Strategy A: Promote pieces from the LEAST-FILLED sheet to the very front!
         let sparsestIdx = 0;
         let lowestUsed = Infinity;
-        bestOpenSheetsForLS.forEach((sh, idx) => {
+        state.bestOpenSheetsForLS.forEach((sh, idx) => {
           const used = sh.placedParts.reduce((s, pp) => s + pp.length * pp.width, 0);
           if (used < lowestUsed) {
             lowestUsed = used;
@@ -3056,7 +3062,7 @@ function generateMaterialCandidatePool(
         });
 
         const promotedIds = new Set(
-          bestOpenSheetsForLS[sparsestIdx].placedParts.map((pp) => pp.instanceId)
+          state.bestOpenSheetsForLS[sparsestIdx].placedParts.map((pp) => pp.instanceId)
         );
         const promoted: ExpandedPiece[] = [];
         const rest: ExpandedPiece[] = [];
@@ -3086,7 +3092,7 @@ function generateMaterialCandidatePool(
       const sr = splitRules[iter % splitRules.length];
       const bestFitAcross = iter % 2 === 0;
 
-      const beforeSheets = bestMinFire ? bestMinFire.fullSheetCount : Infinity;
+      const beforeSheets = state.bestMinFire ? state.bestMinFire.fullSheetCount : Infinity;
       const res = runGuillotinePacker(
         candidateOrder,
         remnantPool,
@@ -3100,13 +3106,13 @@ function generateMaterialCandidatePool(
 
       register(res, `Akıllı Optimizasyon (${h}/${sr})`, false);
 
-      if (bestMinFire && bestMinFire.fullSheetCount < beforeSheets) {
+      if (state.bestMinFire && state.bestMinFire.fullSheetCount < beforeSheets) {
         // Sheet eliminated! Adopt the winning order as new base!
         currentOrder = candidateOrder;
-      } else if (iter % 5 === 0 && bestOpenSheetsForLS) {
+      } else if (iter % 5 === 0 && state.bestOpenSheetsForLS) {
         // Rebuild order from current best sheets
         const rebuilt: ExpandedPiece[] = [];
-        for (const sh of bestOpenSheetsForLS) {
+        for (const sh of state.bestOpenSheetsForLS) {
           for (const pp of sh.placedParts) {
             const orig = pieceById.get(pp.instanceId);
             if (orig) rebuilt.push(orig);
@@ -3122,14 +3128,14 @@ function generateMaterialCandidatePool(
   // A) If Yatar Daire had fenceReturns > 0, look for a pure 0-return strip plan (even if +1 sheet)
   // B) Otherwise, pick the best candidate with a DIFFERENT primary cut axis or distinct layout
   //    at the minimum possible sheet count!
-  const yatarSig = bestYatarDaire?.signature;
-  const minFireSig = bestMinFire?.signature;
+  const yatarSig = state.bestYatarDaire?.signature;
+  const minFireSig = state.bestMinFire?.signature;
   const distinctCandidates = allCandidates.filter(
     (c) => c.signature !== yatarSig && c.signature !== minFireSig
   );
 
   let bestAlt: EvaluatedMaterialCandidate | null = null;
-  if (bestYatarDaire && bestYatarDaire.fenceReturns > 0) {
+  if (state.bestYatarDaire && state.bestYatarDaire.fenceReturns > 0) {
     const zeroReturnPure = distinctCandidates
       .filter((c) => c.fenceReturns === 0)
       .sort((a, b) =>
@@ -3145,9 +3151,9 @@ function generateMaterialCandidatePool(
   if (!bestAlt && distinctCandidates.length > 0) {
     // Prefer opposite primary axis at minimum sheet count
     const preferredAxis =
-      bestYatarDaire?.primaryAxis === 'H'
+      state.bestYatarDaire?.primaryAxis === 'H'
         ? 'V'
-        : bestYatarDaire?.primaryAxis === 'V'
+        : state.bestYatarDaire?.primaryAxis === 'V'
           ? 'H'
           : 'V';
     const oppositeAxis = distinctCandidates.filter((c) => c.primaryAxis === preferredAxis);
@@ -3157,12 +3163,12 @@ function generateMaterialCandidatePool(
   }
 
   if (!bestAlt) {
-    bestAlt = bestMinFire || bestYatarDaire;
+    bestAlt = state.bestMinFire || state.bestYatarDaire;
   }
 
   return {
-    minFire: bestMinFire,
-    yatarDaire: bestYatarDaire,
+    minFire: state.bestMinFire,
+    yatarDaire: state.bestYatarDaire,
     altPlan: bestAlt,
     unplaced,
   };
