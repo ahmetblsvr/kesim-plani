@@ -1,5 +1,7 @@
 # KesimPlanı Pro — Mobilya Panel Ebatlama & Yatar Daire Kesim Planı
 
+> **Canlı Uygulama (Kurulumsuz, Telefon & Bilgisayar Uyumlu):** https://ahmetblsvr.github.io/kesim-plani/
+
 Mobilyacılar, marangozhaneler ve panel ebatlama atölyeleri için geliştirilmiş; **Yatar Daire (Sabit Siper)** ve **Panel Ebatlama / CNC** çalışma alışkanlıklarına birebir uyumlu, %100 tarayıcı içi (internetsiz çalışabilen) kesim planı ve maliyet optimizasyon uygulaması.
 
 ## Özellikler
