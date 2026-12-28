@@ -2703,17 +2703,17 @@ function isBetterYatarDaire(a: EvaluatedMaterialCandidate, b: EvaluatedMaterialC
   // #1 NEVER waste extra full sheets vs the minimum sheet count!
   if (a.fullSheetCount !== b.fullSheetCount) return a.fullSheetCount < b.fullSheetCount;
   if (Math.abs(a.totalSheetArea - b.totalSheetArea) > 100) return a.totalSheetArea < b.totalSheetArea;
-  // #2 Strongly prefer pure 2-stage uniform strip layouts over chaotic mixed-orientation cuts!
+  // #2 Strictly minimize returning to a previously changed fence setting!
+  if (a.fenceReturns !== b.fenceReturns) return a.fenceReturns < b.fenceReturns;
+  // #3 Strongly prefer pure 2-stage uniform strip layouts over chaotic mixed-orientation cuts!
   if (a.isPureStrip !== b.isPureStrip) return a.isPureStrip;
-  // #3 Concentrate maximum leftover/artık onto the LAST sheet (pack sheets 1..N-1 full!)
+  // #4 Concentrate maximum leftover/artık onto the LAST sheet (pack sheets 1..N-1 full!)
   if (Math.abs(a.lastSheetMaxSlab - b.lastSheetMaxSlab) > 80_000) {
     return a.lastSheetMaxSlab > b.lastSheetMaxSlab;
   }
   if (Math.abs(a.nonLastAvgEfficiency - b.nonLastAvgEfficiency) > 0.8) {
     return a.nonLastAvgEfficiency > b.nonLastAvgEfficiency;
   }
-  // #4 Strictly minimize returning to a previously changed fence setting!
-  if (a.fenceReturns !== b.fenceReturns) return a.fenceReturns < b.fenceReturns;
   // #5 Strictly minimize total fence setting changes!
   if (a.fenceChanges !== b.fenceChanges) return a.fenceChanges < b.fenceChanges;
   // #6 Shorter total cut length
